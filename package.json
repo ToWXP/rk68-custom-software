@@ -1,0 +1,25 @@
+{
+  "name": "rk68-soft",
+  "version": "1.0.0",
+  "description": "RK68 Keyboard Software",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "node-hid": "^3.1.0",
+    "usb": "^2.9.0"
+  },
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.rk68.control",
+    "productName": "RK68 Control",
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

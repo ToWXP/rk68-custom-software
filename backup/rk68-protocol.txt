@@ -1,0 +1,45 @@
+RK68 RGB protocol backup (VID 0c45, PID 8008)
+
+USB path (working):
+- USB control transfer (class/interface)
+  bmRequestType: 0x21 (Host-to-device | Class | Interface)
+  bRequest: 0x09 (SET_REPORT)
+  wValue: 0x0300 (Feature report, ReportID 0)
+  wIndex: 0 (interface 0)
+  wLength: 64
+- Must claim interface 0 (MI_00) using libusbK/WinUSB. HID feature report path fails.
+
+Packet sequence:
+1) Init packet (64 bytes):
+   04 20 00 00 00 00 00 08 00 00 00 00 00 00 00 00
+   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+2) Data packets (16 entries per packet, 4 bytes each: [index][R][G][B]).
+   Example "all keys red" captured data fragments (64 bytes each):
+   01ff000014ff000015ff000016ff000017ff000018ff000019ff00001aff00001bff00001cff00001dff00001eff00001fff000067ff000013ff000025ff0000
+   26ff000027ff000028ff000029ff00002aff00002bff00002cff00002dff00002eff00002fff000030ff000031ff000043ff000077ff000037ff000038ff0000
+   39ff00003aff00003bff00003cff00003dff00003eff00003fff000040ff000041ff000042ff000055ff000076ff000049ff00004aff00004bff00004cff0000
+   4dff00004eff00004fff000050ff000051ff000052ff000053ff000054ff000065ff000079ff00005bff00005cff00005dff00005eff00005fff000060ff0000
+   62ff000063ff000064ff000066ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+
+3) Three all-zero packets (64 bytes each).
+
+4) Commit packet (64 bytes):
+   04 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Key index order (device-specific LED indices, captured from original app).
+Used to remap UI key order -> device order (matches KEYS length 68):
+01,14,15,16,17,18,19,1a,1b,1c,1d,1e,1f,67,13,25,
+26,27,28,29,2a,2b,2c,2d,2e,2f,30,31,43,77,37,38,
+39,3a,3b,3c,3d,3e,3f,40,41,42,55,76,49,4a,4b,4c,
+4d,4e,4f,50,51,52,53,54,65,79,5b,5c,5d,5e,5f,60,
+62,63,64,66
+
+Notes:
+- Each data packet is exactly 64 bytes (16 entries x 4 bytes).
+- Missing keys/misalignment fixed by applying the device key order above.

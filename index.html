@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RK68 Control</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Rajdhani:wght@300;400;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #08090e;
+    --surface: #0f1018;
+    --surface2: #161824;
+    --border: #1e2235;
+    --accent: #7c5cfc;
+    --accent2: #fc5c7c;
+    --text: #c8cce8;
+    --text-dim: #5a5f7a;
+    --success: #3dfca0;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Rajdhani', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    user-select: none;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Title bar */
+  #titlebar {
+    height: 38px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    -webkit-app-region: drag;
+    flex-shrink: 0;
+  }
+  #titlebar .logo {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.15em;
+  }
+  #titlebar .logo span { color: var(--accent2); }
+
+  /* Status bar */
+  #statusbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 20px;
+    height: 42px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  #connect-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    padding: 6px 16px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.15s;
+    -webkit-app-region: no-drag;
+  }
+  #connect-btn:hover { background: var(--accent); color: #fff; }
+  #connect-btn.connected { border-color: var(--success); color: var(--success); }
+  #connect-btn.connected:hover { background: var(--success); color: #000; }
+  #status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.3s;
+  }
+  #status-dot.connected { background: var(--success); box-shadow: 0 0 8px var(--success); }
+  #status-text {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  /* Main layout */
+  #main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  /* Left panel */
+  #sidebar {
+    width: 200px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .sidebar-section {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-section:last-child { border-bottom: none; }
+  .sidebar-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+
+  /* Color picker */
+  #color-preview {
+    width: 100%;
+    height: 48px;
+    border: 1px solid var(--border);
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+    background: #ff0000;
+  }
+  #color-preview:hover { border-color: var(--accent); }
+
+  .slider-row { margin-bottom: 8px; }
+  .slider-row label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 3px;
+  }
+  .slider-row label span { color: var(--text); }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  #slider-r::-webkit-slider-thumb { background: #ff4455; }
+  #slider-g::-webkit-slider-thumb { background: #44ff88; }
+  #slider-b::-webkit-slider-thumb { background: #4488ff; }
+
+  /* Presets */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .preset-swatch {
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform 0.1s, border-color 0.15s;
+  }
+  .preset-swatch:hover { transform: scale(1.1); border-color: rgba(255,255,255,0.3); }
+
+  /* Actions */
+  .sidebar-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto;
+  }
+  .action-btn {
+    width: 100%;
+    padding: 8px;
+    margin-bottom: 0;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+  .action-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .action-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .action-btn.primary:hover { background: #6a4de0; }
+  .action-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* Right panel - keyboard */
+  #keyboard-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 20px;
+    background: var(--bg);
+    position: relative;
+    overflow: auto;
+  }
+
+  #keyboard-area::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 50%, rgba(124,92,252,0.04) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* Select all / none buttons */
+  .select-row {
+    display: flex;
+    gap: 6px 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .small-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 5px 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.08em;
+  }
+  .small-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Keyboard SVG container */
+  #kb-container {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  /* Individual keys */
+  .key {
+    position: absolute;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: border-color 0.1s, transform 0.05s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: clamp(7px, 0.9vw, 9px);
+    color: rgba(255,255,255,0.5);
+    background: rgba(255,255,255,0.03);
+    overflow: hidden;
+  }
+  .key::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: inherit;
+    filter: brightness(1.4);
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+  .key:hover { border-color: rgba(255,255,255,0.25); transform: scale(1.03); }
+  .key:hover::after { opacity: 0.2; }
+  .key.selected {
+    border-color: rgba(255,255,255,0.6) !important;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.2);
+  }
+  .key-label { position: relative; z-index: 1; pointer-events: none; }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 10px 18px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: all 0.2s;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+  #toast.success { border-color: var(--success); color: var(--success); }
+  #toast.error { border-color: var(--accent2); color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<div id="titlebar">
+  <div class="logo">RK<span>68</span> CONTROL</div>
+</div>
+
+<div id="statusbar">
+  <button id="connect-btn" onclick="toggleConnect()">CONNECT</button>
+  <div id="status-dot"></div>
+  <div id="status-text">Disconnected</div>
+</div>
+
+<div id="main">
+  <div id="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Active Color</div>
+      <div id="color-preview" onclick="openNativePicker()"></div>
+      <div class="slider-row">
+        <label>R <span id="val-r">255</span></label>
+        <input type="range" id="slider-r" min="0" max="255" value="255" oninput="updateColor()">
+      </div>
+      <div class="slider-row">
+        <label>G <span id="val-g">0</span></label>
+        <input type="range" id="slider-g" min="0" max="255" value="0" oninput="updateColor()">
+      </div>
+      <div class="slider-row">
+        <label>B <span id="val-b">0</span></label>
+        <input type="range" id="slider-b" min="0" max="255" value="0" oninput="updateColor()">
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Presets</div>
+      <div class="preset-grid" id="presets"></div>
+    </div>
+
+    <div class="sidebar-section sidebar-actions">
+      <div class="sidebar-label">Actions</div>
+      <button class="action-btn" onclick="applyToSelected()">Apply to Selected</button>
+      <button class="action-btn" onclick="fillAll()">Fill All Keys</button>
+      <button class="action-btn" onclick="clearAll()">Clear All</button>
+      <button class="action-btn primary" id="send-btn" onclick="sendToKeyboard()" disabled>Send to Keyboard</button>
+    </div>
+  </div>
+
+  <div id="keyboard-area">
+    <div class="select-row">
+      <button class="small-btn" onclick="selectAll()">SELECT ALL</button>
+      <button class="small-btn" onclick="selectNone()">SELECT NONE</button>
+      <button class="small-btn" onclick="selectRow(0)">ROW 1</button>
+      <button class="small-btn" onclick="selectRow(1)">ROW 2</button>
+      <button class="small-btn" onclick="selectRow(2)">ROW 3</button>
+      <button class="small-btn" onclick="selectRow(3)">ROW 4</button>
+      <button class="small-btn" onclick="selectRow(4)">ROW 5</button>
+    </div>
+    <div id="kb-container"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<input type="color" id="native-picker" style="position:absolute;opacity:0;pointer-events:none;" oninput="onNativePicker(this.value)">
+
+<script>
+const { ipcRenderer } = require('electron');
+
+// ─── Key layout (from KeyboardLayout.xml, scaled to 760px wide) ───
+// Original width: 796px → scale factor ≈ 0.955
+const SCALE = 760 / 796;
+
+const KEYS = [
+  // Row 0
+  { code: 0x29, name: 'ESC',  x:6,   y:10,  w:48,  h:48, row:0 },
+  { code: 0x1e, name: '1',    x:55,  y:10,  w:48,  h:48, row:0 },
+  { code: 0x1f, name: '2',    x:104, y:10,  w:48,  h:48, row:0 },
+  { code: 0x20, name: '3',    x:153, y:10,  w:48,  h:48, row:0 },
+  { code: 0x21, name: '4',    x:203, y:10,  w:48,  h:48, row:0 },
+  { code: 0x22, name: '5',    x:252, y:10,  w:48,  h:48, row:0 },
+  { code: 0x23, name: '6',    x:302, y:10,  w:48,  h:48, row:0 },
+  { code: 0x24, name: '7',    x:351, y:10,  w:48,  h:48, row:0 },
+  { code: 0x25, name: '8',    x:401, y:10,  w:48,  h:48, row:0 },
+  { code: 0x26, name: '9',    x:450, y:10,  w:48,  h:48, row:0 },
+  { code: 0x27, name: '0',    x:500, y:10,  w:48,  h:48, row:0 },
+  { code: 0x2d, name: '-',    x:550, y:10,  w:48,  h:48, row:0 },
+  { code: 0x2e, name: '=',    x:600, y:10,  w:48,  h:48, row:0 },
+  { code: 0x2a, name: 'BKSP', x:650, y:10,  w:97,  h:48, row:0 },
+  { code: 0x35, name: '~',    x:748, y:10,  w:48,  h:48, row:0 },
+  // Row 1
+  { code: 0x2b, name: 'TAB',  x:6,   y:60,  w:72,  h:48, row:1 },
+  { code: 0x14, name: 'Q',    x:80,  y:60,  w:48,  h:48, row:1 },
+  { code: 0x1a, name: 'W',    x:130, y:60,  w:48,  h:48, row:1 },
+  { code: 0x08, name: 'E',    x:179, y:60,  w:48,  h:48, row:1 },
+  { code: 0x15, name: 'R',    x:228, y:60,  w:48,  h:48, row:1 },
+  { code: 0x17, name: 'T',    x:277, y:60,  w:48,  h:48, row:1 },
+  { code: 0x1c, name: 'Y',    x:326, y:60,  w:48,  h:48, row:1 },
+  { code: 0x18, name: 'U',    x:376, y:60,  w:48,  h:48, row:1 },
+  { code: 0x0c, name: 'I',    x:426, y:60,  w:48,  h:48, row:1 },
+  { code: 0x12, name: 'O',    x:476, y:60,  w:48,  h:48, row:1 },
+  { code: 0x13, name: 'P',    x:525, y:60,  w:48,  h:48, row:1 },
+  { code: 0x2f, name: '[',    x:575, y:60,  w:48,  h:48, row:1 },
+  { code: 0x30, name: ']',    x:624, y:60,  w:48,  h:48, row:1 },
+  { code: 0x31, name: '\\',   x:674, y:60,  w:72,  h:48, row:1 },
+  { code: 0x4c, name: 'DEL',  x:748, y:60,  w:48,  h:48, row:1 },
+  // Row 2
+  { code: 0x39, name: 'CAPS', x:6,   y:113, w:85,  h:48, row:2 },
+  { code: 0x04, name: 'A',    x:93,  y:113, w:48,  h:48, row:2 },
+  { code: 0x16, name: 'S',    x:143, y:113, w:48,  h:48, row:2 },
+  { code: 0x07, name: 'D',    x:192, y:113, w:48,  h:48, row:2 },
+  { code: 0x09, name: 'F',    x:242, y:113, w:48,  h:48, row:2 },
+  { code: 0x0a, name: 'G',    x:291, y:113, w:48,  h:48, row:2 },
+  { code: 0x0b, name: 'H',    x:341, y:113, w:48,  h:48, row:2 },
+  { code: 0x0d, name: 'J',    x:390, y:113, w:48,  h:48, row:2 },
+  { code: 0x0e, name: 'K',    x:440, y:113, w:48,  h:48, row:2 },
+  { code: 0x0f, name: 'L',    x:489, y:113, w:48,  h:48, row:2 },
+  { code: 0x33, name: ';',    x:538, y:113, w:48,  h:48, row:2 },
+  { code: 0x34, name: "'",    x:587, y:113, w:48,  h:48, row:2 },
+  { code: 0x28, name: 'ENT',  x:637, y:113, w:109, h:48, row:2 },
+  { code: 0x4b, name: 'PGUP', x:748, y:113, w:48,  h:48, row:2 },
+  // Row 3
+  { code: 0xe1, name: 'SFT',  x:6,   y:165, w:110, h:48, row:3 },
+  { code: 0x1d, name: 'Z',    x:118, y:165, w:48,  h:48, row:3 },
+  { code: 0x1b, name: 'X',    x:167, y:165, w:48,  h:48, row:3 },
+  { code: 0x06, name: 'C',    x:216, y:165, w:48,  h:48, row:3 },
+  { code: 0x19, name: 'V',    x:266, y:165, w:48,  h:48, row:3 },
+  { code: 0x05, name: 'B',    x:316, y:165, w:48,  h:48, row:3 },
+  { code: 0x11, name: 'N',    x:365, y:165, w:48,  h:48, row:3 },
+  { code: 0x10, name: 'M',    x:415, y:165, w:48,  h:48, row:3 },
+  { code: 0x36, name: ',',    x:464, y:165, w:48,  h:48, row:3 },
+  { code: 0x37, name: '.',    x:513, y:165, w:48,  h:48, row:3 },
+  { code: 0x38, name: '/',    x:563, y:165, w:48,  h:48, row:3 },
+  { code: 0xe5, name: 'SFT',  x:613, y:165, w:86,  h:48, row:3 },
+  { code: 0x52, name: '↑',    x:699, y:165, w:48,  h:48, row:3 },
+  { code: 0x4e, name: 'PGDN', x:748, y:165, w:48,  h:48, row:3 },
+  // Row 4
+  { code: 0xe0, name: 'CTL',  x:6,   y:217, w:60,  h:48, row:4 },
+  { code: 0xe3, name: 'WIN',  x:68,  y:217, w:60,  h:48, row:4 },
+  { code: 0xe2, name: 'ALT',  x:130, y:217, w:60,  h:48, row:4 },
+  { code: 0x2c, name: 'SPC',  x:192, y:217, w:306, h:48, row:4 },
+  { code: 0xe6, name: 'ALT',  x:500, y:217, w:48,  h:48, row:4 },
+  { code: 0xaf, name: 'FN',   x:550, y:217, w:48,  h:48, row:4 },
+  { code: 0xe4, name: 'CTL',  x:599, y:217, w:48,  h:48, row:4 },
+  { code: 0x50, name: '←',    x:649, y:217, w:48,  h:48, row:4 },
+  { code: 0x51, name: '↓',    x:699, y:217, w:48,  h:48, row:4 },
+  { code: 0x4f, name: '→',    x:748, y:217, w:48,  h:48, row:4 },
+];
+
+// Device-specific LED index order captured from the original software (all-keys fill)
+const DEVICE_KEY_ORDER = [
+  0x01,0x14,0x15,0x16,0x17,0x18,0x19,0x1a,0x1b,0x1c,0x1d,0x1e,0x1f,0x67,0x13,0x25,
+  0x26,0x27,0x28,0x29,0x2a,0x2b,0x2c,0x2d,0x2e,0x2f,0x30,0x31,0x43,0x77,0x37,0x38,
+  0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x42,0x55,0x76,0x49,0x4a,0x4b,0x4c,
+  0x4d,0x4e,0x4f,0x50,0x51,0x52,0x53,0x54,0x65,0x79,0x5b,0x5c,0x5d,0x5e,0x5f,0x60,
+  0x62,0x63,0x64,0x66
+];
+
+if (DEVICE_KEY_ORDER.length === KEYS.length) {
+  KEYS.forEach((k, i) => { k.code = DEVICE_KEY_ORDER[i]; });
+} else {
+  console.warn('DEVICE_KEY_ORDER length mismatch:', DEVICE_KEY_ORDER.length, KEYS.length);
+}
+
+const PRESETS = [
+  '#ff0000','#ff6600','#ffcc00','#00ff44',
+  '#00ccff','#0044ff','#8800ff','#ff00aa',
+  '#ffffff','#aaaaaa','#555555','#000000',
+  '#ff4488','#44ffcc','#ffaa00','#00ff88',
+];
+
+// State
+let connected = false;
+let selectedKeys = new Set();
+let keyColors = {}; // code -> {r,g,b}
+let activeColor = { r: 255, g: 0, b: 0 };
+
+// Init presets
+const presetsEl = document.getElementById('presets');
+PRESETS.forEach(hex => {
+  const sw = document.createElement('div');
+  sw.className = 'preset-swatch';
+  sw.style.background = hex;
+  sw.onclick = () => setColorFromHex(hex);
+  presetsEl.appendChild(sw);
+});
+
+function layoutKeyboard() {
+  const container = document.getElementById('kb-container');
+  const area = document.getElementById('keyboard-area');
+  const maxX = Math.max(...KEYS.map(k => k.x + k.w));
+  const maxY = Math.max(...KEYS.map(k => k.y + k.h));
+  const areaStyle = getComputedStyle(area);
+  const padX = parseFloat(areaStyle.paddingLeft) + parseFloat(areaStyle.paddingRight);
+  const availableWidth = Math.max(320, area.clientWidth - padX);
+  const scale = Math.min(1, availableWidth / (maxX + 6));
+
+  container.style.width = Math.round((maxX + 6) * scale) + 'px';
+  container.style.height = Math.round((maxY + 10) * scale) + 'px';
+
+  KEYS.forEach(key => {
+    const el = document.getElementById('key-' + key.code);
+    if (!el) return;
+    el.style.left = Math.round(key.x * scale) + 'px';
+    el.style.top = Math.round(key.y * scale) + 'px';
+    el.style.width = Math.round(key.w * scale) + 'px';
+    el.style.height = Math.round(key.h * scale) + 'px';
+  });
+}
+
+// Build keyboard
+function buildKeyboard() {
+  const container = document.getElementById('kb-container');
+  if (!container) return;
+  container.innerHTML = '';
+  KEYS.forEach(key => {
+    const el = document.createElement('div');
+    el.className = 'key';
+    el.id = 'key-' + key.code;
+    el.dataset.code = key.code;
+    el.dataset.row = key.row;
+
+    const label = document.createElement('span');
+    label.className = 'key-label';
+    label.textContent = key.name;
+    el.appendChild(label);
+
+    el.onclick = () => toggleKey(key.code);
+    container.appendChild(el);
+  });
+  layoutKeyboard();
+}
+
+function toggleKey(code) {
+  if (selectedKeys.has(code)) selectedKeys.delete(code);
+  else selectedKeys.add(code);
+  updateKeyEl(code);
+}
+
+function updateKeyEl(code) {
+  const el = document.getElementById('key-' + code);
+  if (!el) return;
+  const c = keyColors[code];
+  if (c) {
+    el.style.background = `rgb(${c.r},${c.g},${c.b})`;
+    el.style.color = luminance(c.r,c.g,c.b) > 128 ? '#000' : '#fff';
+  } else {
+    el.style.background = 'rgba(255,255,255,0.03)';
+    el.style.color = 'rgba(255,255,255,0.5)';
+  }
+  el.classList.toggle('selected', selectedKeys.has(code));
+}
+
+function luminance(r,g,b) { return 0.299*r + 0.587*g + 0.114*b; }
+
+function selectAll() { KEYS.forEach(k => selectedKeys.add(k.code)); KEYS.forEach(k => updateKeyEl(k.code)); }
+function selectNone() { selectedKeys.clear(); KEYS.forEach(k => updateKeyEl(k.code)); }
+function selectRow(row) {
+  KEYS.filter(k => k.row === row).forEach(k => {
+    selectedKeys.add(k.code);
+    updateKeyEl(k.code);
+  });
+}
+
+function applyToSelected() {
+  selectedKeys.forEach(code => {
+    keyColors[code] = { ...activeColor };
+    updateKeyEl(code);
+  });
+}
+
+function fillAll() {
+  KEYS.forEach(k => { keyColors[k.code] = { ...activeColor }; updateKeyEl(k.code); });
+}
+
+function clearAll() {
+  keyColors = {};
+  KEYS.forEach(k => updateKeyEl(k.code));
+}
+
+function updateColor() {
+  const r = parseInt(document.getElementById('slider-r').value);
+  const g = parseInt(document.getElementById('slider-g').value);
+  const b = parseInt(document.getElementById('slider-b').value);
+  document.getElementById('val-r').textContent = r;
+  document.getElementById('val-g').textContent = g;
+  document.getElementById('val-b').textContent = b;
+  activeColor = { r, g, b };
+  document.getElementById('color-preview').style.background = `rgb(${r},${g},${b})`;
+}
+
+function setColorFromHex(hex) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  document.getElementById('slider-r').value = r;
+  document.getElementById('slider-g').value = g;
+  document.getElementById('slider-b').value = b;
+  document.getElementById('val-r').textContent = r;
+  document.getElementById('val-g').textContent = g;
+  document.getElementById('val-b').textContent = b;
+  activeColor = { r, g, b };
+  document.getElementById('color-preview').style.background = hex;
+}
+
+function openNativePicker() {
+  const p = document.getElementById('native-picker');
+  p.click();
+}
+function onNativePicker(val) { setColorFromHex(val); }
+
+async function toggleConnect() {
+  if (!connected) {
+    const result = await ipcRenderer.invoke('connect-keyboard');
+    if (result.success) {
+      connected = true;
+      document.getElementById('connect-btn').textContent = 'DISCONNECT';
+      document.getElementById('connect-btn').classList.add('connected');
+      document.getElementById('status-dot').classList.add('connected');
+      document.getElementById('status-text').textContent = 'RK68 Connected';
+      document.getElementById('send-btn').disabled = false;
+      showToast('Keyboard connected!', 'success');
+    } else {
+      showToast(result.error, 'error');
+    }
+  } else {
+    await ipcRenderer.invoke('disconnect-keyboard');
+    connected = false;
+    document.getElementById('connect-btn').textContent = 'CONNECT';
+    document.getElementById('connect-btn').classList.remove('connected');
+    document.getElementById('status-dot').classList.remove('connected');
+    document.getElementById('status-text').textContent = 'Disconnected';
+    document.getElementById('send-btn').disabled = true;
+    showToast('Disconnected', '');
+  }
+}
+
+async function sendToKeyboard() {
+  if (!connected) return;
+  if (Object.keys(keyColors).length === 0) {
+    if (selectedKeys.size > 0) {
+      selectedKeys.forEach(code => {
+        keyColors[code] = { ...activeColor };
+        updateKeyEl(code);
+      });
+    } else {
+      showToast('Select keys or use Fill All Keys first.', 'error');
+      return;
+    }
+  }
+  let lastResult = null;
+  for (let i = 0; i < 3; i++) {
+    lastResult = await ipcRenderer.invoke('send-rgb', { keyColors, totalKeys: KEYS.length });
+    if (!lastResult.success) break;
+  }
+  if (lastResult && lastResult.success) showToast('RGB sent to keyboard!', 'success');
+  else showToast('Error: ' + (lastResult ? lastResult.error : 'Unknown error'), 'error');
+}
+
+let toastTimer;
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show ' + (type || '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = '', 3000);
+}
+
+// Init
+buildKeyboard();
+updateColor();
+window.addEventListener('resize', () => layoutKeyboard());
+</script>
+</body>
+</html>
