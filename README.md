@@ -1,4 +1,4 @@
-# RK68 Control
+# RK68 Custom Control
 
 Custom RGB control app for the RK68 keyboard (VID: `0c45`, PID: `8008`).
 
