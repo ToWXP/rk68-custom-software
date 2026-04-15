@@ -1,6 +1,10 @@
 # RK68 Control
 
-Custom RGB control app for the RK68 / RK855 keyboard (VID: `0c45`, PID: `8008`).
+Custom RGB control app for the RK68 keyboard (VID: `0c45`, PID: `8008`).
+
+## Disclaimer
+
+This software writes low‑level USB/HID data to your keyboard. Use it at your own risk — it **may malfunction or brick the device**. The author assumes no responsibility for any damage or data loss.
 
 ## Features
 
